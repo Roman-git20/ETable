@@ -13,11 +13,11 @@
 
 // Вспомогательные функции
 int countEndingSpaces(const std::string& str){
-    size_t i = str.length()-1, spaceCnt = 0;
+    size_t i = str.size()-1, spaceCnt = 0;
 
-    while (str.find(" ", i) == i){
-        spaceCnt++;
-        i--;
+    while (i > 0 && str[i] == ' '){
+        ++spaceCnt;
+        --i;
     }
     return spaceCnt;
 }
@@ -34,14 +34,18 @@ Cell::Cell(const Cell& cell){
     value_ = cell.value_;
 }
 
-// Основные методы
-// Следующие два метода полностью безопасны и не могут дать ошибку, на выходе только true/false => можно использовать в любом месте
+
+// Методы
 bool Cell::isEmpty() const {
     return std::holds_alternative<std::monostate>(value_);
 }
 
 bool Cell::isNumber() const {
     return std::holds_alternative<double>(value_);
+}
+
+CellType Cell::getType() const {
+    return CellType::kValue;
 }
 
 // Геттеры

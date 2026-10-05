@@ -5,8 +5,22 @@
  * @date 2026-09-19
  */
 
+#ifndef TABLE_CELL_H_
+#define TABLE_CELL_H_
+
 #include <string>
 #include <variant>
+
+
+struct CellName{
+    int row;
+    int column;
+};
+
+enum class CellType {
+    kValue,
+    kFormula
+};
 
 /**
  * @brief Ячейка электронной таблицы: хранит число, текст либо пуста
@@ -32,7 +46,13 @@ class Cell{
          * @brief Метод проверки значения ячейки на пустоту
          * @return true, если ячейка пуста, иначе false
          */
-        bool isEmpty() const;
+        virtual bool isEmpty() const;
+
+        /**
+         * @brief Метод получения типа для идентификации ячейки
+         * @return CellType 
+         */
+        virtual CellType getType() const;
 
         /**
          * @brief Метод проверки значения ячейки на число
@@ -62,9 +82,13 @@ class Cell{
          */
         void updateValue(const std::string& newVal);
 
+        virtual ~Cell() = default;
+
     private:
         /// Хранимое значение ячейки: пусто, число либо текст
         std::variant<std::monostate, double, std::string> value_;
-
+        
         void setFromString(const std::string& val);
 };
+
+#endif  // TABLE_CELL_H_
