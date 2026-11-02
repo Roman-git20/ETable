@@ -12,16 +12,17 @@
 
 
 // Вспомогательные функции
-int countEndingSpaces(const std::string& str){
-    size_t i = str.size()-1, spaceCnt = 0;
+namespace{
+    int countEndingSpaces(const std::string& str){
+        size_t i = str.size()-1, spaceCnt = 0;
 
-    while (i > 0 && str[i] == ' '){
-        ++spaceCnt;
-        --i;
+        while (i > 0 && str[i] == ' '){
+            ++spaceCnt;
+            --i;
+        }
+        return spaceCnt;
     }
-    return spaceCnt;
 }
-
 
 // Конструкторы
 Cell::Cell() : value_() {}
@@ -57,10 +58,6 @@ const std::string& Cell::getText() const {
     return std::get<std::string>(value_);
 }
 
-void Cell::updateValue(const std::string& newVal){
-    setFromString(newVal);
-}
-
 
 // Сеттеры
 void Cell::setFromString(const std::string& str){
@@ -83,4 +80,21 @@ void Cell::setFromString(const std::string& str){
         // Число превышает предельную границу значения.
     }
     value_ = str;
+}
+
+void Cell::updateValue(const std::string& newVal){
+    setFromString(newVal);
+}
+
+void Cell::setNumber(double newVal){
+    value_ = newVal;
+}
+
+
+void Cell::clearValue(){
+    value_ = std::monostate{};
+}
+
+std::unique_ptr<Cell> Cell::clone() const {
+    return std::make_unique<Cell>(*this);
 }

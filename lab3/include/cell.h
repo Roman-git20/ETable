@@ -10,12 +10,8 @@
 
 #include <string>
 #include <variant>
+#include <memory>
 
-
-struct CellName{
-    int row;
-    int column;
-};
 
 enum class CellType {
     kValue,
@@ -82,7 +78,13 @@ class Cell{
          */
         void updateValue(const std::string& newVal);
 
+        virtual std::unique_ptr<Cell> clone() const;
+
         virtual ~Cell() = default;
+
+    protected:
+        void setNumber(double newVal);
+        void clearValue();
 
     private:
         /// Хранимое значение ячейки: пусто, число либо текст
