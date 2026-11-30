@@ -17,6 +17,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -1145,6 +1146,50 @@ void testConsoleIncorrectInput() {
     assert(out.find("Incorrect value of rows") != std::string::npos);
 }
 
+void testConsoleCollection() {
+    const auto out = runConsoleWithInput(
+        "2\n2\nFirst\n"
+        "1\nA1\n11\n"
+        "8\n2\n2\nSecond\n"
+        "1\nA1\n22\n"
+        "7\n"
+        "9\n9\n"
+        "4\nA1\n"
+        "9\n1\n"
+        "4\nA1\n"
+        "10\n2\nn\n"
+        "9\n2\n"
+        "10\n1\ny\n"
+        "4\nA1\n"
+        "10\n1\ny\n"
+        "3\n7\n9\n10\n"
+        "8\n1\n1\nThird\n"
+        "4\nA1\n"
+        "0\n");
+
+    assert(out.find("1 - First [") != std::string::npos);
+    assert(out.find("2 - Second [") != std::string::npos);
+    const auto first = out.find("Selected: First");
+    const auto second = out.find("Selected: Second");
+    assert(first != std::string::npos && second > first
+           && second != std::string::npos);
+    assert(out.find("Value: 11", first) < second);
+    const auto deleted = out.find("Table deleted.", second);
+    assert(deleted != std::string::npos);
+    assert(out.find("Value: 22", deleted) != std::string::npos);
+    assert(out.find("Invalid table number.") != std::string::npos);
+    assert(out.find("Select or create a table first.") != std::string::npos);
+    assert(out.find("No tables.") != std::string::npos);
+    assert(out.find("Value: (empty)") != std::string::npos);
+
+    const auto failedCreate = runConsoleWithInput(
+        "1\n1\nFirst\n8\n0\n1\nInvalid\n7\n9\n");
+    assert(failedCreate.find("Negative or zero table size")
+           != std::string::npos);
+    assert(failedCreate.find("1 - First [") != std::string::npos);
+    assert(failedCreate.find("2 - Invalid [") == std::string::npos);
+}
+
 void testConsoleEndOfInput() {
     // Консоль дошла до меню и завершилась, не зациклившись
     std::string out = runConsoleWithInput("2\n2\nT\n");
@@ -1211,6 +1256,7 @@ void runTests() {
 
     testConsoleCommands();
     testConsoleIncorrectInput();
+    testConsoleCollection();
     testConsoleEndOfInput();
 
     std::cout << "All tests passed successfully!\n";
@@ -1249,6 +1295,10 @@ void printMenu() {
               << "4 - Print cell\n"
               << "5 - Change table size\n"
               << "6 - Memory usage\n"
+              << "7 - List tables\n"
+              << "8 - Create table\n"
+              << "9 - Select table\n"
+              << "10 - Delete table\n"
               << "0 - Exit\n"
               << "> ";
 }
@@ -1295,32 +1345,105 @@ void handleChangeSize(Table& table) {
     }
 }
 
-void runConsoleInterface() {
-    Table table;
-    while (true) {
-        int rows = readInt("Rows: ");
-        int cols = readInt("Cols: ");
-        std::string name = readLine("Table name: ");
-        try {
-            table = Table(name, rows, cols);
-            break;
-        } catch (const std::exception& e) {
-            std::cerr << "Error: " << e.what() << '\n';
-            if (std::cin.eof()) return;
+namespace {
+
+using ConsoleTables = BinaryTree<DateTime, Table>;
+
+std::optional<DateTime> createConsoleTable(ConsoleTables& tables) {
+    const int rows = readInt("Rows: ");
+    const int cols = readInt("Cols: ");
+    const std::string name = readLine("Table name: ");
+    try {
+        const Table table(name, rows, cols);
+        DateTime key = DateTime::now();
+        while (tables.isKeyExist(key)) {
+            key = key.nextSecond();
         }
+        tables.addNode(key, table);
+        return key;
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << '\n';
+        return std::nullopt;
     }
+}
+
+std::vector<DateTime> listConsoleTables(
+    const ConsoleTables& tables, const std::optional<DateTime>& selected) {
+    std::vector<DateTime> keys;
+    if (tables.getSize() == 0) {
+        std::cout << "No tables.\n";
+        return keys;
+    }
+
+    tables.forEach([&](const DateTime& key, const Table& table) {
+        keys.push_back(key);
+        std::cout << keys.size() << " - " << table.getName()
+                  << " [" << key.toString() << ']';
+        if (selected && key == *selected) std::cout << " (selected)";
+        std::cout << '\n';
+    });
+    return keys;
+}
+
+void chooseConsoleTable(ConsoleTables& tables,
+    std::optional<DateTime>& selected, bool remove) {
+    const auto keys = listConsoleTables(tables, selected);
+    if (keys.empty()) return;
+
+    const int number = readInt("Table number (0 - cancel): ");
+    if (number == 0) return;
+    if (number < 0 || static_cast<size_t>(number) > keys.size()) {
+        std::cerr << "Invalid table number.\n";
+        return;
+    }
+
+    const DateTime& key = keys[number - 1];
+    if (remove) {
+        if (readLine("Delete table? (y/N): ") != "y") return;
+        tables.remove(key);
+        if (selected && key == *selected) selected.reset();
+        std::cout << "Table deleted.\n";
+    } else {
+        selected = key;
+        std::cout << "Selected: " << tables[key].getName() << '\n';
+    }
+}
+
+}  // namespace
+
+void runConsoleInterface() {
+    ConsoleTables tables;
+    auto selected = createConsoleTable(tables);
+    while (!selected && !std::cin.eof()) {
+        selected = createConsoleTable(tables);
+    }
+    if (!selected) return;
 
     while (true) {
         printMenu();
-        int choice = readInt("");
+        const int choice = readInt("");
+        Table* table = selected ? &tables[*selected] : nullptr;
+        if (!table && choice >= 1 && choice <= 5) {
+            std::cerr << "Select or create a table first.\n";
+            continue;
+        }
 
         switch (choice) {
-            case 1: handleSetValue(table); break;
-            case 2: handleSetFormula(table); break;
-            case 3: drawTable(table); break;
-            case 4: handlePrintCell(table); break;
-            case 5: handleChangeSize(table); break;
+            case 1: handleSetValue(*table); break;
+            case 2: handleSetFormula(*table); break;
+            case 3: drawTable(*table); break;
+            case 4: handlePrintCell(*table); break;
+            case 5: handleChangeSize(*table); break;
             case 6: printMemoryUsage(); break;
+            case 7: listConsoleTables(tables, selected); break;
+            case 8:
+                if (const auto key = createConsoleTable(tables)) {
+                    selected = key;
+                    std::cout << "Table created and selected.\n";
+                }
+                break;
+            case 9: chooseConsoleTable(tables, selected, false); break;
+            case 10: chooseConsoleTable(tables, selected, true); break;
             case 0: return;
             default: std::cerr << "Unknown command.\n";
         }
